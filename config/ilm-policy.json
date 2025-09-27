@@ -1,0 +1,132 @@
+{
+  "production-data-policy": {
+    "policy": {
+      "phases": {
+        "hot": {
+          "min_age": "0ms",
+          "actions": {
+            "rollover": {
+              "max_size": "100gb",
+              "max_age": "30d",
+              "max_docs": 500000000
+            },
+            "set_priority": {
+              "priority": 100
+            }
+          }
+        },
+        "warm": {
+          "min_age": "60d",
+          "actions": {
+            "allocate": {
+              "number_of_replicas": 1,
+              "include": {
+                "node.roles": "data"
+              }
+            },
+            "forcemerge": {
+              "max_num_segments": 1
+            },
+            "set_priority": {
+              "priority": 75
+            }
+          }
+        },
+        "cold": {
+          "min_age": "180d",
+          "actions": {
+            "allocate": {
+              "number_of_replicas": 0,
+              "include": {
+                "node.roles": "data"
+              }
+            },
+            "set_priority": {
+              "priority": 25
+            }
+          }
+        }
+
+      }
+    }
+  },
+  "production-template": {
+    "index_patterns": ["logs-*", "metrics-*", "data-*", "dpt_*"],
+    "template": {
+      "settings": {
+        "number_of_shards": 2,
+        "number_of_replicas": 1,
+        "index.lifecycle.name": "production-data-policy",
+        "index.lifecycle.rollover_alias": "data-alias",
+        "refresh_interval": "30s",
+        "index.codec": "best_compression",
+        "index.merge.scheduler.max_thread_count": 2,
+        "index.routing.allocation.total_shards_per_node": 1,
+        "index.queries.cache.enabled": true,
+        "index.requests.cache.enable": true
+      },
+      "mappings": {
+        "properties": {
+          "@timestamp": {
+            "type": "date"
+          },
+          "message": {
+            "type": "text",
+            "analyzer": "standard"
+          },
+          "source": {
+            "type": "keyword"
+          },
+          "level": {
+            "type": "keyword"
+          }
+        }
+      }
+    }
+  },
+  "dpt-data-policy": {
+    "policy": {
+      "phases": {
+        "hot": {
+          "min_age": "0ms",
+          "actions": {
+            "set_priority": {
+              "priority": 100
+            }
+          }
+        },
+        "warm": {
+          "min_age": "90d",
+          "actions": {
+            "allocate": {
+              "number_of_replicas": 1,
+              "include": {
+                "node.roles": "data"
+              }
+            },
+            "forcemerge": {
+              "max_num_segments": 1
+            },
+            "set_priority": {
+              "priority": 50
+            }
+          }
+        },
+        "cold": {
+          "min_age": "365d",
+          "actions": {
+            "allocate": {
+              "number_of_replicas": 0,
+              "include": {
+                "node.roles": "data"
+              }
+            },
+            "set_priority": {
+              "priority": 10
+            }
+          }
+        }
+      }
+    }
+  }
+}

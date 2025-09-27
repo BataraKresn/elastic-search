@@ -1,0 +1,171 @@
+# Elasticsearch Production Cluster - .gitignore
+
+# Elasticsearch data directories
+esdata-*/
+/esdata-*/
+
+# Elasticsearch data directories (actual node data)
+esdata-coord/
+esdata-data01/  
+esdata-data02/
+esdata-master/
+
+# External data mount points
+/data/esdata-*/
+/var/lib/elasticsearch/
+
+# SSL Certificates (Security - never commit private keys)
+config/ca/ca.key
+config/es-*/es-*.key
+config/elastic-certificates.p12
+*.p12
+*.keystore
+*.key
+
+# Certificate signing requests (can be regenerated)
+config/es-*/es-*.csr
+config/es-data02/es-data02.csr
+
+# Old certificate formats (no longer used - these don't exist in current structure)
+# config/elastic-truststore.p12/
+# config/elastic-certificates.p12
+
+# Environment files with credentials (CRITICAL - NEVER COMMIT!)
+.env
+.env.local
+.env.production
+.env.staging
+*.env
+
+# Docker volumes and data
+docker-volumes/
+volumes/
+
+# Logs
+*.log
+logs/
+docker-logs/
+
+# Elasticsearch snapshots (can be large)
+snapshots/
+backup/
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.swp
+*.swo
+*~
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# IDE files
+.vscode/
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# Local scripts for testing
+test-*.sh
+debug-*.sh
+local-*.sh
+
+# Runtime files
+*.pid
+*.lock
+
+# Elasticsearch specific
+config/elasticsearch.keystore
+
+# Backup files
+*.bak
+*.backup
+*_backup
+
+# Documentation build artifacts (if using documentation generators)
+docs/_build/
+docs/build/
+
+# Performance monitoring data
+monitoring-data/
+metrics/
+
+# Vagrant
+.vagrant/
+
+# Coverage reports
+coverage/
+.coverage
+.nyc_output/
+
+# Node modules (if using any JS tooling)
+node_modules/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.env
+.venv
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Archive files
+*.tar.gz
+*.zip
+*.rar
+*.7z
+
+# Elasticsearch metrics and monitoring
+elasticsearch-metrics/logs/
+elasticsearch-metrics/grafana/data/
+elasticsearch-metrics/prometheus/data/
+
+# Analysis and documentation files
+*-ANALYSIS.md.tmp
+*-SUMMARY.md.tmp
+
+# Restore scripts temporary files
+restore-*.tmp
+backup-*.tmp
+
+# Large data files and exports
+*.json.gz
+data-export/
+bulk-import/
+
+# Keep important files (use ! to negate ignore)
+!config/ca/ca.crt
+!config/es-*/es-*.crt
+!config/elasticsearch-*.yml
+!config/ilm-policy.json
+!scripts/*.sh
+!docker-compose.yml
+!README*.md
+!*-ANALYSIS.md
+!*-SUMMARY.md
+!*-PLAN.md
+!setup.sh
+!verify-config.sh
+!es-helper.sh
+!new-server-setup.sh
+!.env.sample
+!PRODUCTION-DEPLOYMENT-PLAN.md
+!PRODUCTION-READY-SUMMARY.md
+!SSL-IMPLEMENTATION-SUMMARY.md
+!CLUSTER-STORAGE-ANALYSIS.md
+!CLEANUP-SUMMARY.md
+!SCRIPTS-DOCUMENTATION.md

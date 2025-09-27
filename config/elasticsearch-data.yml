@@ -1,0 +1,70 @@
+# Elasticsearch 8.x Production Configuration - Data Node
+# All settings centralized in this file (no environment variable duplicates)
+
+# === Cluster Configuration ===
+cluster.name: elastic-production
+network.host: 0.0.0.0
+http.port: 9200
+transport.port: 9300
+
+# === Discovery & Clustering ===
+discovery.seed_hosts: ["es-master:9300", "es-data01:9300", "es-coord:9300", "es-data02:9300"]
+cluster.initial_master_nodes: ["es-master"]
+
+# === Security Configuration ===
+# Enable security with HTTP authentication (no SSL)
+xpack.security.enabled: true
+xpack.security.enrollment.enabled: false
+
+# SSL/TLS configuration untuk transport layer (REQUIRED with security)
+xpack.security.transport.ssl.enabled: true
+xpack.security.transport.ssl.verification_mode: certificate
+xpack.security.transport.ssl.client_authentication: required
+xpack.security.transport.ssl.key: es-data01/es-data01.key
+xpack.security.transport.ssl.certificate: es-data01/es-data01.crt
+xpack.security.transport.ssl.certificate_authorities: ca/ca.crt
+
+# SSL/TLS configuration untuk HTTP layer (PEM format) - disabled for data node
+xpack.security.http.ssl.enabled: false
+
+# Basic authentication untuk akses HTTP
+xpack.security.authc.realms.native.native1.order: 0
+
+# === Data Paths ===
+path.data: /usr/share/elasticsearch/data
+path.logs: /usr/share/elasticsearch/logs
+
+# === S3 Repository Configuration ===
+s3.client.default.endpoint: sgp2.vultrobjects.com
+s3.client.default.protocol: https
+s3.client.default.path_style_access: true
+# S3 credentials will be set via keystore for security
+
+# === Performance & Memory Optimizations ===
+# Memory settings
+indices.memory.index_buffer_size: 20%
+indices.fielddata.cache.size: 10%
+indices.queries.cache.size: 10%
+indices.requests.cache.size: 1%
+
+# Circuit breaker settings (16GB RAM optimization)
+indices.breaker.total.limit: 60%
+indices.breaker.fielddata.limit: 20%
+indices.breaker.request.limit: 25%
+
+# Thread pool optimizations for 12 core CPU
+thread_pool.write.size: 12
+thread_pool.search.size: 24
+
+# Recovery settings
+indices.recovery.max_bytes_per_sec: 150mb
+cluster.routing.allocation.node_concurrent_recoveries: 2
+
+# === Storage Optimizations ===
+cluster.routing.allocation.disk.watermark.low: 85%
+cluster.routing.allocation.disk.watermark.high: 90%
+cluster.routing.allocation.disk.watermark.flood_stage: 95%
+
+# === Features Disabled for Resource Optimization ===
+xpack.ml.enabled: false
+xpack.monitoring.collection.enabled: true
