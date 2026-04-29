@@ -264,10 +264,18 @@ docker-compose up -d
 ### 🔒 **7. SECURITY & NETWORK**
 
 #### **`configure-firewall.sh`**
-- **Purpose**: Setup firewall rules for Elasticsearch
+- **Purpose**: Setup final UFW rules (idempotent) for Elasticsearch + monitoring ports
 - **When to use**:
   - ✅ Initial server setup
   - ✅ Security hardening
+  - ✅ Normalize rules after manual UFW changes
+- **What it configures**:
+  - Allows SSH `2438/tcp` from Tailscale subnet only (`100.64.0.0/10`)
+  - Allows Elasticsearch API `9200/tcp` from Tailscale subnet only
+  - Allows Elasticsearch transport `9300/tcp` from private Docker range (`172.16.0.0/12`)
+  - Allows metrics ports `9100/9114/8080` from Tailscale subnet + localhost
+  - Sets default incoming policy to deny (no explicit per-port DENY needed)
+  - Removes conflicting legacy rules first (prevents `DENY` overriding `ALLOW` by order)
 - **Usage**:
   ```bash
   ./scripts/configure-firewall.sh

@@ -1,61 +1,91 @@
 #!/bin/bash
 
-# Firewall configuration untuk akses Tailscale only
-# Script ini akan mengonfigurasi iptables untuk hanya mengizinkan akses dari IP Tailscale
+set -euo pipefail
 
-TAILSCALE_IP="100.105.46.41"
-ELASTICSEARCH_PORT="9200"
+# Firewall configuration for Elasticsearch + monitoring access (UFW)
+# Idempotent: removes conflicting rules first, then applies final ordered rules.
 
-echo "=== Configuring Firewall for Elasticsearch Tailscale Access ==="
+TAILSCALE_SUBNET="100.64.0.0/10"
+TAILSCALE_SERVER_IP="100.105.46.41"
+BLOCKED_IP="45.76.156.136"
 
-# Backup existing iptables rules
-echo "Backing up existing iptables rules..."
-iptables-save > /etc/iptables.backup.$(date +%Y%m%d_%H%M%S)
+SSH_PORT="2438"
+ELASTICSEARCH_HTTP_PORT="9200"
+ELASTICSEARCH_TRANSPORT_PORT="9300"
+TAILSCALE_UDP_PORT="41641"
+MONITORING_PORTS=("9114" "9100" "8080")
 
-# Allow loopback traffic
-iptables -A INPUT -i lo -j ACCEPT
-iptables -A OUTPUT -o lo -j ACCEPT
-
-# Allow established and related connections
-iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-
-# Allow SSH (important for remote access)
-iptables -A INPUT -p tcp --dport 2438-j ACCEPT
-
-# Allow Docker internal communication
-iptables -A INPUT -i docker0 -j ACCEPT
-iptables -A INPUT -i br-+ -j ACCEPT
-
-# Allow Elasticsearch port only from Tailscale IP
-iptables -A INPUT -p tcp --dport ${ELASTICSEARCH_PORT} -s ${TAILSCALE_IP} -j ACCEPT
-
-# Allow Elasticsearch transport port (9300) for cluster communication
-iptables -A INPUT -p tcp --dport 9300 -s 172.16.0.0/12 -j ACCEPT
-
-# Drop all other traffic to Elasticsearch port
-iptables -A INPUT -p tcp --dport ${ELASTICSEARCH_PORT} -j DROP
-
-# Allow DNS
-iptables -A INPUT -p udp --dport 53 -j ACCEPT
-iptables -A INPUT -p tcp --dport 53 -j ACCEPT
-
-# Set default policies
-iptables -P INPUT DROP
-iptables -P FORWARD DROP
-iptables -P OUTPUT ACCEPT
-
-echo "Firewall rules applied!"
-echo "Elasticsearch is now accessible only from Tailscale IP: ${TAILSCALE_IP}"
-
-# Save rules (method varies by distribution)
-if command -v netfilter-persistent &> /dev/null; then
-    netfilter-persistent save
-elif command -v iptables-save &> /dev/null; then
-    iptables-save > /etc/iptables/rules.v4 2>/dev/null || \
-    iptables-save > /etc/sysconfig/iptables 2>/dev/null || \
-    echo "Please manually save iptables rules for your distribution"
+if [[ "${EUID}" -ne 0 ]]; then
+    echo "Please run as root (sudo)."
+    exit 1
 fi
 
+if ! command -v ufw >/dev/null 2>&1; then
+    echo "UFW is not installed. Install it first and rerun this script."
+    exit 1
+fi
+
+echo "=== Configuring UFW for Elasticsearch + monitoring (Tailscale only) ==="
+
+delete_rules_by_pattern() {
+    local pattern="$1"
+    mapfile -t rule_numbers < <(
+        ufw status numbered | awk -v pat="${pattern}" '
+            match($0, /^\[[[:space:]]*([0-9]+)\]/, m) {
+                if ($0 ~ pat) {
+                    print m[1]
+                }
+            }
+        ' | sort -rn
+    )
+
+    if [[ "${#rule_numbers[@]}" -gt 0 ]]; then
+        for n in "${rule_numbers[@]}"; do
+            ufw --force delete "${n}" >/dev/null
+        done
+    fi
+}
+
+echo "Cleaning conflicting/legacy rules..."
+delete_rules_by_pattern "(^|[[:space:]])${SSH_PORT}(/tcp)?([[:space:]]|$)"
+delete_rules_by_pattern "(^|[[:space:]])${ELASTICSEARCH_HTTP_PORT}(/tcp)?([[:space:]]|$)"
+delete_rules_by_pattern "(^|[[:space:]])${ELASTICSEARCH_TRANSPORT_PORT}(/tcp)?([[:space:]]|$)"
+delete_rules_by_pattern "(^|[[:space:]])${TAILSCALE_UDP_PORT}/udp([[:space:]]|$)"
+
+for p in "${MONITORING_PORTS[@]}"; do
+    delete_rules_by_pattern "(^|[[:space:]])${p}(/tcp)?([[:space:]]|$)"
+done
+
+delete_rules_by_pattern "${BLOCKED_IP}"
+
+echo "Applying default policies..."
+ufw --force default deny incoming >/dev/null
+ufw --force default allow outgoing >/dev/null
+
+echo "Applying final allow/deny rules..."
+ufw deny from "${BLOCKED_IP}" comment "Block known bad IP" >/dev/null
+
+# SSH only via Tailscale.
+ufw allow from "${TAILSCALE_SUBNET}" to any port "${SSH_PORT}" proto tcp comment "SSH ${SSH_PORT} - Tailscale only" >/dev/null
+
+# Elasticsearch API and transport.
+ufw allow from "${TAILSCALE_SUBNET}" to any port "${ELASTICSEARCH_HTTP_PORT}" proto tcp comment "Elasticsearch API - Tailscale only" >/dev/null
+ufw allow from "172.16.0.0/12" to any port "${ELASTICSEARCH_TRANSPORT_PORT}" proto tcp comment "Elasticsearch transport - Docker/private" >/dev/null
+
+# Monitoring exporters: allow from Tailscale + localhost.
+for p in "${MONITORING_PORTS[@]}"; do
+    ufw allow from "${TAILSCALE_SUBNET}" to any port "${p}" proto tcp comment "Metrics ${p} - Tailscale only" >/dev/null
+    ufw allow from "127.0.0.1" to any port "${p}" proto tcp comment "Metrics ${p} - localhost" >/dev/null
+done
+
+# Tailscale UDP port: open to subnet only.
+ufw allow from "${TAILSCALE_SUBNET}" to any port "${TAILSCALE_UDP_PORT}" proto udp comment "Tailscale UDP ${TAILSCALE_UDP_PORT}" >/dev/null
+
+ufw --force enable >/dev/null
+
 echo ""
-echo "Current iptables rules:"
-iptables -L -n --line-numbers
+echo "Firewall rules applied successfully."
+echo "Server Tailscale IP: ${TAILSCALE_SERVER_IP}"
+echo ""
+echo "Current UFW rules:"
+ufw status numbered
